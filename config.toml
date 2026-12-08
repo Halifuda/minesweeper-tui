@@ -1,0 +1,73 @@
+[general]
+themes_dir = "themes"
+default_theme = "dark-slate"
+locales_dir = "locales"
+default_locale = "zh-CN"
+fallback_locale = "en-US"
+default_cols = 16
+default_rows = 16
+default_mines = 40
+default_no_guess = true
+default_smart_assist = true
+default_nerd_font = false
+
+[symbols]
+hidden = "   "
+flag = " F "
+wrong_flag = " X "
+mine = " * "
+empty = "   "
+face_ready = " ( ^_^ ) "
+face_playing = " ( o_o ) "
+face_won = " ( B-) ) "
+face_lost = " ( x_x ) "
+
+[symbols.nerd]
+hidden = "   "
+flag = "  "
+wrong_flag = "  "
+mine = "  "
+empty = "   "
+face_ready = "        "
+face_playing = "        "
+face_won = "        "
+face_lost = "        "
+
+[keymap]
+move_up = [
+    "Up",
+    "w",
+]
+move_down = [
+    "Down",
+    "s",
+]
+move_left = [
+    "Left",
+    "a",
+]
+move_right = [
+    "Right",
+    "d",
+]
+reveal = [
+    "Space",
+    "Enter",
+]
+toggle_flag = [
+    "f",
+    "e",
+]
+chord = ["c"]
+restart = ["r"]
+toggle_no_guess = ["g"]
+toggle_smart_assist = ["h"]
+toggle_nerd_font = ["n"]
+cycle_locale = ["l"]
+cycle_theme = ["t"]
+open_board_config = ["m"]
+open_keymap = ["?"]
+quit = [
+    "q",
+    "Ctrl+c",
+]

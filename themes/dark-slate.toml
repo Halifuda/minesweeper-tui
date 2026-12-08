@@ -1,0 +1,38 @@
+[meta]
+id = "dark-slate"
+name = "暗夜石板 / Dark Slate"
+
+[colors]
+bg_canvas = "indexed:232"
+bg_board = "indexed:234"
+bg_panel = "indexed:236"
+bg_header_row = "indexed:237"
+fg_border_revealed = "indexed:237"
+fg_border_hidden = "indexed:242"
+fg_border_frontier = "indexed:250"
+fg_panel_border = "indexed:241"
+fg_tile_dot = "indexed:246"
+fg_text = "indexed:252"
+fg_muted = "indexed:245"
+fg_cursor = "indexed:220"
+fg_cursor_text = "indexed:16"
+fg_exploded = "indexed:196"
+led_fg = "indexed:196"
+led_bg = "indexed:16"
+flag_fg = "indexed:203"
+wrong_flag_fg = "indexed:214"
+mine_fg = "indexed:203"
+face_ready_fg = "indexed:220"
+face_playing_fg = "indexed:220"
+face_won_fg = "indexed:82"
+face_lost_fg = "indexed:203"
+numbers = [
+    "indexed:75",
+    "indexed:77",
+    "indexed:203",
+    "indexed:141",
+    "indexed:214",
+    "indexed:44",
+    "indexed:255",
+    "indexed:246",
+]
