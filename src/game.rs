@@ -692,6 +692,14 @@ impl Game {
                     return;
                 }
 
+                // 智能辅助：对已正确插旗的格子按翻开，等同于对它周围一圈数字格做和弦
+                if self.grid[r][c].state == CellState::Flagged {
+                    if self.smart_assist && self.grid[r][c].has_mine {
+                        self.chord_around_flag(r, c);
+                    }
+                    return;
+                }
+
                 if self.smart_assist && self.grid[r][c].state == CellState::Hidden {
                     if let Some(DeducedKind::Mine) = self.deduce_local_cell(r, c) {
                         self.grid[r][c].state = CellState::Flagged;
@@ -708,6 +716,34 @@ impl Game {
                     self.status_notice = None;
                     self.chord_cell(r, c);
                 }
+            }
+        }
+    }
+
+    /// 对已正确插旗的格子按翻开：对其周围一圈已翻开的数字格做「满旗和弦」。
+    /// 只对已经正确标完旗的数字生效——周围还有未插旗的雷、或存在标错的旗时，
+    /// 该数字保持原样不做任何事。不写状态提示。
+    fn chord_around_flag(&mut self, r: usize, c: usize) {
+        for (nr, nc) in self.neighbors(r, c) {
+            if self.status != PlayStatus::Playing {
+                break;
+            }
+            let cell = self.grid[nr][nc];
+            if cell.state != CellState::Revealed || cell.adj_mines == 0 {
+                continue;
+            }
+
+            // 该数字周围必须：所有雷都已插旗，且没有任何标错的旗
+            let fully_flagged = self.neighbors(nr, nc).into_iter().all(|(ar, ac)| {
+                let n = self.grid[ar][ac];
+                if n.state == CellState::Flagged {
+                    n.has_mine
+                } else {
+                    !n.has_mine
+                }
+            });
+            if fully_flagged {
+                self.chord_cell(nr, nc);
             }
         }
     }
