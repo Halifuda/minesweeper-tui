@@ -66,9 +66,12 @@ define_locale_strings! {
     keymap_col_action,
     keymap_col_keys,
     keymap_capturing,
+    keymap_capturing_add,
     keymap_hint_default,
     keymap_bound_fmt,
     keymap_rebound_fmt,
+    keymap_added_fmt,
+    keymap_add_conflict_fmt,
 
     board_cfg_title,
     board_cfg_col_item,
@@ -97,6 +100,18 @@ define_locale_strings! {
     cfg_mines_desc_fmt,
     cfg_confirm_label,
     cfg_confirm_desc_fmt,
+    cfg_help_label,
+    cfg_help_desc,
+
+    help_title,
+    help_intro_fmt,
+    help_line_reveal,
+    help_line_flag,
+    help_line_guard,
+    help_line_bulk,
+    help_line_chord,
+    help_line_highlight,
+    help_footer,
 
     small_window_title,
     small_window_fmt,
@@ -177,12 +192,15 @@ impl LocalePack {
                 keymap_title: " 快捷键设置 (↑/↓ 选择, Enter 改键, Esc 返回) ".to_string(),
                 keymap_col_action: "游戏动作".to_string(),
                 keymap_col_keys: "当前绑定按键".to_string(),
-                keymap_capturing: "<请按键...>".to_string(),
+                keymap_capturing: "<请按键...（替换原有按键）>".to_string(),
+                keymap_capturing_add: "<请按键...（追加一个按键）>".to_string(),
                 keymap_hint_default:
-                    "提示：选中动作后按 Enter，然后按下任意新按键即可完成重绑定".to_string(),
+                    "提示：Enter 替换改键，a 追加按键，Esc 返回，? 查看智能模式说明".to_string(),
                 keymap_bound_fmt: "已将「{action}」绑定为 {key}".to_string(),
                 keymap_rebound_fmt:
                     "已将「{action}」绑定为 {key}（原「{old_action}」已解除绑定）".to_string(),
+                keymap_added_fmt: "已为「{action}」追加按键 {key}".to_string(),
+                keymap_add_conflict_fmt: "{key} 已被「{action}」占用，未追加".to_string(),
 
                 board_cfg_title:
                     " 地图尺寸与模式设置 (↑/↓ 选择, ←/→ 或数字键修改, Enter 确认, Esc 返回) "
@@ -221,6 +239,24 @@ impl LocalePack {
                     "< {val} >  (范围 1~{max}，支持 ←/→ 或直接输入数字)".to_string(),
                 cfg_confirm_label: "应用自定义尺寸并开始新局".to_string(),
                 cfg_confirm_desc_fmt: "确认生成 {cols} × {rows} 雷区（共 {mines} 颗雷）".to_string(),
+                cfg_help_label: "帮助 · 智能模式说明".to_string(),
+                cfg_help_desc: "[按 Enter 查看]  智能辅助会替你完成哪些操作".to_string(),
+
+                help_title: " 智能模式说明 ".to_string(),
+                help_intro_fmt:
+                    "智能辅助（按 [{key}] 开关）开启后，局面已能靠逻辑确定时会自动处理：".to_string(),
+                help_line_reveal: "· 对已确定安全的格子按插旗 → 自动翻开".to_string(),
+                help_line_flag: "· 对已确定是雷的格子按翻开 → 自动插旗".to_string(),
+                help_line_guard: "· 对已正确插旗、且已确定为雷的格子再按插旗 → 保留旗帜".to_string(),
+                help_line_bulk:
+                    "· 对已翻开的数字按插旗 → 周围格子全部可确定时，一次性插旗 / 翻开".to_string(),
+                help_line_chord:
+                    "· 对已正确插旗的格子按翻开 → 周围一圈数字做满旗和弦（没标完的数字不生效）"
+                        .to_string(),
+                help_line_highlight:
+                    "· 每次触发时，受影响的格子会闪一次高亮边框：翻开 / 插旗 / 保护各用一种颜色"
+                        .to_string(),
+                help_footer: "↑/↓ 滚动，Esc / Enter 返回".to_string(),
 
                 small_window_title: " SSH 经典扫雷 ".to_string(),
                 small_window_fmt: "\n当前窗口 ({cur_w}×{cur_h}) 小于 {cols}×{rows} 棋盘所需尺寸 ({req_w}×{req_h})\n请放大终端窗口，或按 [{key}] 调整地图大小".to_string(),
@@ -287,12 +323,17 @@ impl LocalePack {
                     .to_string(),
                 keymap_col_action: "Action".to_string(),
                 keymap_col_keys: "Bound Keys".to_string(),
-                keymap_capturing: "<Press any key...>".to_string(),
+                keymap_capturing: "<Press any key... (replace)>".to_string(),
+                keymap_capturing_add: "<Press any key... (add)>".to_string(),
                 keymap_hint_default:
-                    "Tip: Press Enter on an action, then press any key to bind it".to_string(),
+                    "Tip: Enter replaces the binding, a adds an extra key, Esc goes back, ? opens the smart-mode help"
+                        .to_string(),
                 keymap_bound_fmt: "Bound \"{action}\" to {key}".to_string(),
                 keymap_rebound_fmt: "Bound \"{action}\" to {key} (unbound \"{old_action}\")"
                     .to_string(),
+                keymap_added_fmt: "Added {key} to \"{action}\"".to_string(),
+                keymap_add_conflict_fmt:
+                    "{key} is already used by \"{action}\", nothing added".to_string(),
 
                 board_cfg_title:
                     " Board & Mode Settings (Up/Down: Select, Left/Right or Digits: Edit, Enter: Apply, Esc: Back) "
@@ -336,6 +377,29 @@ impl LocalePack {
                 cfg_confirm_label: "Apply Custom Board & Start".to_string(),
                 cfg_confirm_desc_fmt: "Start new {cols} × {rows} game with {mines} mines"
                     .to_string(),
+                cfg_help_label: "Help · Smart Mode".to_string(),
+                cfg_help_desc: "[Press Enter]  What Smart Assist does for you".to_string(),
+
+                help_title: " Smart Mode Help ".to_string(),
+                help_intro_fmt:
+                    "With Smart Assist on (toggle with [{key}]), these are handled automatically once the board makes them certain:"
+                        .to_string(),
+                help_line_reveal: "- Flag on a cell deduced safe -> it is revealed".to_string(),
+                help_line_flag: "- Reveal on a cell deduced to be a mine -> it gets flagged"
+                    .to_string(),
+                help_line_guard:
+                    "- Flag again on a correct flag that is deduced to be a mine -> the flag is kept"
+                        .to_string(),
+                help_line_bulk:
+                    "- Flag on a revealed number -> if every hidden neighbour is determined, they are all flagged / revealed at once"
+                        .to_string(),
+                help_line_chord:
+                    "- Reveal on a correct flag -> every adjacent number is chorded (numbers not fully flagged stay untouched)"
+                        .to_string(),
+                help_line_highlight:
+                    "- Each trigger flashes a border on the affected cells: reveal / flag / guard each have their own colour"
+                        .to_string(),
+                help_footer: "Up/Down scroll, Esc / Enter go back".to_string(),
 
                 small_window_title: " SSH Minesweeper ".to_string(),
                 small_window_fmt: "\nTerminal ({cur_w}×{cur_h}) is smaller than required ({req_w}×{req_h}) for {cols}×{rows} board.\nEnlarge your window or press [{key}] to resize the board.".to_string(),

@@ -3,7 +3,7 @@ use crate::game::{
     MAX_ROWS, MIN_DIM,
 };
 use std::collections::HashMap;
-use crate::keymap::Action;
+use crate::keymap::{Action, RebindMode};
 use crate::theme::ResolvedTheme;
 use ratatui::{
     layout::{Alignment, Constraint, Direction, Layout, Rect},
@@ -135,7 +135,76 @@ pub fn render(frame: &mut Frame, game: &Game) {
             capturing,
             notice,
         } => render_keymap_config(frame, game, *selected, *capturing, notice.as_deref()),
+        Screen::Help { scroll, .. } => render_help(frame, game, *scroll),
     }
+}
+
+/// 帮助界面：逐条说明智能辅助会替玩家做什么
+fn render_help(frame: &mut Frame, game: &Game, scroll: u16) {
+    let full_area = frame.area();
+    let theme = &game.theme().colors;
+    let loc = game.locale();
+    let msgs = &loc.strings;
+
+    let smart_key = game
+        .keymap
+        .keys_for(Action::ToggleSmartAssist, &msgs.unbound_key);
+    let intro = loc.fmt(&msgs.help_intro_fmt, &[("key", &smart_key)]);
+
+    let body = vec![
+        Line::from(Span::styled(
+            intro,
+            Style::default().fg(theme.fg_text).bg(theme.bg_panel),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            msgs.help_line_reveal.as_str(),
+            Style::default().fg(theme.fg_text).bg(theme.bg_panel),
+        )),
+        Line::from(Span::styled(
+            msgs.help_line_flag.as_str(),
+            Style::default().fg(theme.fg_text).bg(theme.bg_panel),
+        )),
+        Line::from(Span::styled(
+            msgs.help_line_guard.as_str(),
+            Style::default().fg(theme.fg_text).bg(theme.bg_panel),
+        )),
+        Line::from(Span::styled(
+            msgs.help_line_bulk.as_str(),
+            Style::default().fg(theme.fg_text).bg(theme.bg_panel),
+        )),
+        Line::from(Span::styled(
+            msgs.help_line_chord.as_str(),
+            Style::default().fg(theme.fg_text).bg(theme.bg_panel),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            msgs.help_line_highlight.as_str(),
+            Style::default().fg(theme.fg_muted).bg(theme.bg_panel),
+        )),
+    ];
+
+    let desired_w = 84u16.min(full_area.width.saturating_sub(2)).max(40);
+    let desired_h = 16u16.min(full_area.height.saturating_sub(2)).max(8);
+    let area = centered_rect(desired_w, desired_h, full_area);
+
+    let para = Paragraph::new(body)
+        .scroll((scroll, 0))
+        .wrap(Wrap { trim: true })
+        .style(Style::default().fg(theme.fg_text).bg(theme.bg_panel))
+        .block(
+            Block::default()
+                .borders(Borders::ALL)
+                .border_style(
+                    Style::default()
+                        .fg(theme.fg_panel_border)
+                        .bg(theme.bg_panel),
+                )
+                .style(Style::default().bg(theme.bg_panel))
+                .title(msgs.help_title.as_str())
+                .title_bottom(Line::from(msgs.help_footer.as_str()).centered()),
+        );
+    frame.render_widget(para, area);
 }
 
 fn centered_rect(width: u16, height: u16, area: Rect) -> Rect {
@@ -290,6 +359,7 @@ pub fn hit_test(game: &Game, area: Rect, x: u16, y: u16) -> HitTarget {
                 None => HitTarget::None,
             }
         }
+        Screen::Help { .. } => HitTarget::None,
     }
 }
 
@@ -806,7 +876,7 @@ fn render_board_config(
     let max_m = (cols.max(MIN_DIM) * rows.max(MIN_DIM))
         .saturating_sub(9)
         .max(1);
-    let items: [(BoardConfigFocus, &str, String); 12] = [
+    let items: [(BoardConfigFocus, &str, String); 13] = [
         (
             BoardConfigFocus::CycleLocale,
             msgs.cfg_locale_label.as_str(),
@@ -938,6 +1008,11 @@ fn render_board_config(
                 ],
             ),
         ),
+        (
+            BoardConfigFocus::Help,
+            msgs.cfg_help_label.as_str(),
+            msgs.cfg_help_desc.clone(),
+        ),
     ];
 
     let (table_area, info_area) = board_config_areas(full_area);
@@ -1060,7 +1135,7 @@ fn render_keymap_config(
     frame: &mut Frame,
     game: &Game,
     selected: usize,
-    capturing: bool,
+    capturing: Option<RebindMode>,
     notice: Option<&str>,
 ) {
     let full_area = frame.area();
@@ -1074,8 +1149,11 @@ fn render_keymap_config(
         .enumerate()
         .map(|(idx, &action)| {
             let is_sel = idx == selected;
-            let key_text = if is_sel && capturing {
-                msgs.keymap_capturing.clone()
+            let key_text = if is_sel && capturing.is_some() {
+                match capturing {
+                    Some(RebindMode::Add) => msgs.keymap_capturing_add.clone(),
+                    _ => msgs.keymap_capturing.clone(),
+                }
             } else {
                 game.keymap.keys_for(action, &msgs.unbound_key)
             };

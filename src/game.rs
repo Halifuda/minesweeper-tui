@@ -1,6 +1,6 @@
 use crate::config::AppConfig;
 use crate::i18n::LocalePack;
-use crate::keymap::{Action, KeyCode, KeyMap, KeyStroke};
+use crate::keymap::{Action, KeyCode, KeyMap, KeyStroke, RebindMode};
 use crossterm::event::MouseButton;
 use crate::theme::ThemePack;
 use rand::seq::SliceRandom;
@@ -67,10 +67,11 @@ pub enum BoardConfigFocus {
     CustomRows,
     CustomMines,
     Confirm,
+    Help,
 }
 
 impl BoardConfigFocus {
-    pub const ALL: [BoardConfigFocus; 12] = [
+    pub const ALL: [BoardConfigFocus; 13] = [
         BoardConfigFocus::CycleLocale,
         BoardConfigFocus::CycleTheme,
         BoardConfigFocus::ToggleNoGuess,
@@ -83,6 +84,7 @@ impl BoardConfigFocus {
         BoardConfigFocus::CustomRows,
         BoardConfigFocus::CustomMines,
         BoardConfigFocus::Confirm,
+        BoardConfigFocus::Help,
     ];
 
     pub fn index(self) -> usize {
@@ -142,8 +144,13 @@ pub enum Screen {
     },
     KeyConfig {
         selected: usize,
-        capturing: bool,
+        capturing: Option<RebindMode>,
         notice: Option<String>,
+    },
+    /// 帮助界面；origin 记录从哪个界面进来，返回时原样恢复
+    Help {
+        scroll: u16,
+        origin: Box<Screen>,
     },
 }
 
@@ -309,6 +316,8 @@ impl Game {
 
     pub fn handle_key(&mut self, key: KeyStroke) {
         let mut need_reset = false;
+        let mut open_help = false;
+        let mut close_help = false;
         let mut apply_params: Option<(usize, usize, usize)> = None;
         let loc = self.config.i18n.get(self.locale_idx);
         let msgs = &loc.strings;
@@ -319,24 +328,38 @@ impl Game {
                 capturing,
                 notice,
             } => {
-                if *capturing {
+                if let Some(mode) = *capturing {
                     let target = Action::ALL[*selected];
-                    let displaced = self.keymap.rebind(target, key);
-                    *capturing = false;
+                    *capturing = None;
                     let key_str = key.to_string();
-                    let formatted = match displaced {
-                        Some(old) => loc.fmt(
-                            &msgs.keymap_rebound_fmt,
-                            &[
-                                ("action", target.label(msgs)),
-                                ("key", &key_str),
-                                ("old_action", old.label(msgs)),
-                            ],
-                        ),
-                        None => loc.fmt(
-                            &msgs.keymap_bound_fmt,
-                            &[("action", target.label(msgs)), ("key", &key_str)],
-                        ),
+                    let formatted = match mode {
+                        RebindMode::Replace => {
+                            let displaced = self.keymap.rebind(target, key);
+                            match displaced {
+                                Some(old) => loc.fmt(
+                                    &msgs.keymap_rebound_fmt,
+                                    &[
+                                        ("action", target.label(msgs)),
+                                        ("key", &key_str),
+                                        ("old_action", old.label(msgs)),
+                                    ],
+                                ),
+                                None => loc.fmt(
+                                    &msgs.keymap_bound_fmt,
+                                    &[("action", target.label(msgs)), ("key", &key_str)],
+                                ),
+                            }
+                        }
+                        RebindMode::Add => match self.keymap.add(target, key) {
+                            Some(owner) => loc.fmt(
+                                &msgs.keymap_add_conflict_fmt,
+                                &[("key", &key_str), ("action", owner.label(msgs))],
+                            ),
+                            None => loc.fmt(
+                                &msgs.keymap_added_fmt,
+                                &[("action", target.label(msgs)), ("key", &key_str)],
+                            ),
+                        },
                     };
                     *notice = Some(formatted);
                     return;
@@ -355,12 +378,31 @@ impl Game {
                         }
                     }
                     KeyCode::Enter | KeyCode::Space => {
-                        *capturing = true;
+                        *capturing = Some(RebindMode::Replace);
                         *notice = Some(msgs.keymap_capturing.clone());
+                    }
+                    KeyCode::Char('a') => {
+                        *capturing = Some(RebindMode::Add);
+                        *notice = Some(msgs.keymap_capturing_add.clone());
+                    }
+                    KeyCode::Char('?') => {
+                        open_help = true;
                     }
                     _ => {}
                 }
             }
+            Screen::Help { scroll, .. } => match key.code {
+                KeyCode::Esc | KeyCode::Enter | KeyCode::Space | KeyCode::Char('q') => {
+                    close_help = true;
+                }
+                KeyCode::Up | KeyCode::Char('k') => {
+                    *scroll = scroll.saturating_sub(1);
+                }
+                KeyCode::Down | KeyCode::Char('j') => {
+                    *scroll = scroll.saturating_add(1);
+                }
+                _ => {}
+            },
             Screen::BoardConfig {
                 focus,
                 cols,
@@ -511,6 +553,9 @@ impl Game {
                         apply_params = Some((*rows, *cols, *mines));
                         self.screen = Screen::Board;
                     }
+                    BoardConfigFocus::Help => {
+                        open_help = true;
+                    }
                 },
                 _ => {}
             },
@@ -522,10 +567,34 @@ impl Game {
             }
         }
 
-        if let Some((new_rows, new_cols, new_mines)) = apply_params {
+        if open_help {
+            self.open_help();
+        } else if close_help {
+            self.close_help();
+        } else if let Some((new_rows, new_cols, new_mines)) = apply_params {
             self.apply_board_size(new_rows, new_cols, new_mines);
         } else if need_reset {
             self.reset();
+        }
+    }
+
+    /// 进入帮助界面，并记住来源界面以便原样返回
+    fn open_help(&mut self) {
+        let origin = std::mem::replace(
+            &mut self.screen,
+            Screen::Help {
+                scroll: 0,
+                origin: Box::new(Screen::Board),
+            },
+        );
+        if let Screen::Help { origin: slot, .. } = &mut self.screen {
+            *slot = Box::new(origin);
+        }
+    }
+
+    fn close_help(&mut self) {
+        if let Screen::Help { origin, .. } = std::mem::replace(&mut self.screen, Screen::Board) {
+            self.screen = *origin;
         }
     }
 
@@ -542,6 +611,12 @@ impl Game {
     /// 设置界面点击行选中，再次点击已选中行等同回车
     pub fn handle_mouse_click(&mut self, target: HitTarget, button: MouseButton) {
         let mut pending_key: Option<KeyStroke> = None;
+
+        // 帮助界面里任意点击都返回
+        if matches!(self.screen, Screen::Help { .. }) {
+            self.close_help();
+            return;
+        }
 
         match target {
             HitTarget::Cell(r, c) => {
@@ -578,19 +653,30 @@ impl Game {
                 }
             }
             HitTarget::KeyConfigRow(idx) => {
-                let capturing_hint = self.locale().strings.keymap_capturing.clone();
+                let replace_hint = self.locale().strings.keymap_capturing.clone();
+                let add_hint = self.locale().strings.keymap_capturing_add.clone();
                 if let Screen::KeyConfig {
                     selected,
                     capturing,
                     notice,
                 } = &mut self.screen
                 {
-                    if !*capturing && idx < Action::ALL.len() {
+                    if capturing.is_none() && idx < Action::ALL.len() {
                         let already = *selected == idx;
                         *selected = idx;
-                        if already && button == MouseButton::Left {
-                            *capturing = true;
-                            *notice = Some(capturing_hint);
+                        // 左键重新点击已选中行 = 替换改键，右键 = 追加按键
+                        if already {
+                            match button {
+                                MouseButton::Left => {
+                                    *capturing = Some(RebindMode::Replace);
+                                    *notice = Some(replace_hint);
+                                }
+                                MouseButton::Right => {
+                                    *capturing = Some(RebindMode::Add);
+                                    *notice = Some(add_hint);
+                                }
+                                MouseButton::Middle => {}
+                            }
                         }
                     }
                 }
@@ -603,8 +689,16 @@ impl Game {
         }
     }
 
-    /// 滚轮：棋盘上移动光标，设置界面上下移动选中行
+    /// 滚轮：棋盘上移动光标，设置界面上下移动选中行，帮助界面滚动正文
     pub fn handle_mouse_scroll(&mut self, up: bool) {
+        if let Screen::Help { scroll, .. } = &mut self.screen {
+            *scroll = if up {
+                scroll.saturating_sub(1)
+            } else {
+                scroll.saturating_add(1)
+            };
+            return;
+        }
         if self.screen == Screen::Board {
             let action = if up { Action::MoveUp } else { Action::MoveDown };
             self.dispatch_action(action);
@@ -687,7 +781,7 @@ impl Game {
             Action::OpenKeymap => {
                 self.screen = Screen::KeyConfig {
                     selected: 0,
-                    capturing: false,
+                    capturing: None,
                     notice: None,
                 };
             }

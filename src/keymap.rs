@@ -195,6 +195,15 @@ impl Action {
     }
 }
 
+/// 改键界面里的两种录入方式
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RebindMode {
+    /// 替换：清空该动作原有按键，只保留新按键
+    Replace,
+    /// 添加：在该动作原有按键基础上追加一个按键
+    Add,
+}
+
 pub struct KeyMap {
     key_to_action: HashMap<KeyStroke, Action>,
     action_to_keys: HashMap<Action, Vec<KeyStroke>>,
@@ -255,6 +264,19 @@ impl KeyMap {
                 .join("/"),
             _ => unbound_text.to_string(),
         }
+    }
+
+    /// 追加绑定：保留原有按键，只新增一个。
+    /// 若该按键已被其他动作占用则不做任何改动，并返回占用它的动作
+    pub fn add(&mut self, target: Action, new_key: KeyStroke) -> Option<Action> {
+        match self.key_to_action.get(&new_key) {
+            Some(&owner) if owner != target => return Some(owner),
+            Some(_) => return None,
+            None => {}
+        }
+        self.key_to_action.insert(new_key, target);
+        self.action_to_keys.entry(target).or_default().push(new_key);
+        None
     }
 
     pub fn rebind(&mut self, target: Action, new_key: KeyStroke) -> Option<Action> {
