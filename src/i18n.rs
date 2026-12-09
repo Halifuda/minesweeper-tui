@@ -206,7 +206,7 @@ impl LocalePack {
                     "[ {state} ]  (Enter 或 ←/→ 切换；保证首击后纯逻辑可解)".to_string(),
                 cfg_smart_label: "开关 · 智能辅助 (Smart Assist)".to_string(),
                 cfg_smart_desc_fmt:
-                    "[ {state} ]  (Enter 或 ←/→ 切换；局部局面已固定时自动修正误操作)".to_string(),
+                    "[ {state} ]  (Enter 或 ←/→ 切换；自动修正误操作，对已翻开的数字按插旗键可批量处理周围格子)".to_string(),
                 cfg_nerd_label: "开关 · Nerd Font 图标集".to_string(),
                 cfg_nerd_desc_fmt:
                     "[ {state} ]  (Enter 或 ←/→ 切换；使用炸弹/旗帜矢量图标)".to_string(),
@@ -321,7 +321,7 @@ impl LocalePack {
                         .to_string(),
                 cfg_smart_label: "Mode · Smart Assist".to_string(),
                 cfg_smart_desc_fmt:
-                    "[ {state} ]  (Enter or Left/Right to toggle; fixes determined misclicks)"
+                    "[ {state} ]  (Enter or Left/Right to toggle; fixes determined misclicks, flag a revealed number to bulk-resolve its neighbors)"
                         .to_string(),
                 cfg_nerd_label: "Display · Nerd Font Icons".to_string(),
                 cfg_nerd_desc_fmt:

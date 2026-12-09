@@ -644,6 +644,13 @@ impl Game {
                 self.status_notice = None;
 
                 if self.smart_assist && self.status == PlayStatus::Playing {
+                    // 对已翻开的数字按插旗：周围 hidden 格若全部可确定，则一次性批量展开/插旗
+                    if self.grid[r][c].state == CellState::Revealed {
+                        if self.grid[r][c].adj_mines > 0 {
+                            self.bulk_resolve_around(r, c);
+                        }
+                        return;
+                    }
                     if let Some(fixed) = self.deduce_local_cell(r, c) {
                         match (self.grid[r][c].state, fixed) {
                             (CellState::Hidden, DeducedKind::Safe) => {
@@ -700,6 +707,44 @@ impl Game {
                 if self.status == PlayStatus::Playing {
                     self.status_notice = None;
                     self.chord_cell(r, c);
+                }
+            }
+        }
+    }
+
+    /// 数字格批量处理：只有当周围所有 hidden 格都能被局部推理确定时，
+    /// 才一次性把确定为雷的插旗、确定为安全的翻开；否则不做任何改动。
+    /// 不写状态提示，避免频繁触发时底栏不断变化
+    fn bulk_resolve_around(&mut self, r: usize, c: usize) {
+        let hidden: Vec<(usize, usize)> = self
+            .neighbors(r, c)
+            .into_iter()
+            .filter(|&(nr, nc)| self.grid[nr][nc].state == CellState::Hidden)
+            .collect();
+        if hidden.is_empty() {
+            return;
+        }
+
+        // 先在未改动的局面上完成全部推理，再统一落地
+        let mut plan: Vec<((usize, usize), DeducedKind)> = Vec::with_capacity(hidden.len());
+        for &(nr, nc) in &hidden {
+            match self.deduce_local_cell(nr, nc) {
+                Some(kind) => plan.push(((nr, nc), kind)),
+                None => return,
+            }
+        }
+
+        for ((nr, nc), kind) in plan {
+            if self.grid[nr][nc].state != CellState::Hidden {
+                continue;
+            }
+            match kind {
+                DeducedKind::Mine => self.grid[nr][nc].state = CellState::Flagged,
+                DeducedKind::Safe => {
+                    self.reveal_cell(nr, nc);
+                    if self.status != PlayStatus::Playing {
+                        break;
+                    }
                 }
             }
         }
