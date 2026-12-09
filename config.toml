@@ -10,6 +10,7 @@ default_mines = 40
 default_no_guess = true
 default_smart_assist = true
 default_nerd_font = false
+enable_mouse = true
 
 [symbols]
 hidden = "   "
@@ -63,6 +64,7 @@ restart = ["r"]
 toggle_no_guess = ["g"]
 toggle_smart_assist = ["h"]
 toggle_nerd_font = ["n"]
+toggle_mouse = ["x"]
 cycle_locale = ["l"]
 cycle_theme = ["t"]
 open_board_config = ["m"]

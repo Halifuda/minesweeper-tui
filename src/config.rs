@@ -58,6 +58,7 @@ pub struct GeneralConfig {
     pub default_no_guess: bool,
     pub default_smart_assist: bool,
     pub default_nerd_font: bool,
+    pub enable_mouse: bool,
 }
 
 impl Default for GeneralConfig {
@@ -74,6 +75,7 @@ impl Default for GeneralConfig {
             default_no_guess: true,
             default_smart_assist: true,
             default_nerd_font: false,
+            enable_mouse: true,
         }
     }
 }
@@ -176,6 +178,7 @@ pub struct KeymapConfig {
     pub toggle_no_guess: Vec<String>,
     pub toggle_smart_assist: Vec<String>,
     pub toggle_nerd_font: Vec<String>,
+    pub toggle_mouse: Vec<String>,
     pub cycle_locale: Vec<String>,
     pub cycle_theme: Vec<String>,
     pub open_board_config: Vec<String>,
@@ -197,6 +200,7 @@ impl Default for KeymapConfig {
             toggle_no_guess: vec!["g".to_string()],
             toggle_smart_assist: vec!["h".to_string()],
             toggle_nerd_font: vec!["n".to_string()],
+            toggle_mouse: vec!["x".to_string()],
             cycle_locale: vec!["l".to_string()],
             cycle_theme: vec!["t".to_string()],
             open_board_config: vec!["m".to_string()],

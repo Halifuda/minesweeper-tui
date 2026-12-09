@@ -8,13 +8,15 @@ mod ui;
 use anyhow::Result;
 use config::AppConfig;
 use crossterm::{
-    event::{self, Event, KeyEventKind},
+    event::{
+        self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind, MouseEventKind,
+    },
     execute,
     terminal::{disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen},
 };
 use game::Game;
 use keymap::KeyStroke;
-use ratatui::{backend::CrosstermBackend, Terminal};
+use ratatui::{backend::CrosstermBackend, layout::Rect, Terminal};
 use std::{
     io::{self, Stdout},
     sync::Arc,
@@ -50,8 +52,27 @@ impl TerminalGuard {
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
         let _ = disable_raw_mode();
-        let _ = execute!(self.terminal.backend_mut(), LeaveAlternateScreen);
+        let _ = execute!(
+            self.terminal.backend_mut(),
+            DisableMouseCapture,
+            LeaveAlternateScreen
+        );
         let _ = self.terminal.show_cursor();
+    }
+}
+
+/// 让终端的鼠标捕获状态与游戏内的鼠标模式保持一致
+fn sync_mouse_capture(terminal: &mut Terminal<CrosstermBackend<Stdout>>, captured: &mut bool, want: bool) {
+    if *captured == want {
+        return;
+    }
+    let result = if want {
+        execute!(terminal.backend_mut(), EnableMouseCapture)
+    } else {
+        execute!(terminal.backend_mut(), DisableMouseCapture)
+    };
+    if result.is_ok() {
+        *captured = want;
     }
 }
 
@@ -62,9 +83,11 @@ fn main() -> Result<()> {
 
     let tick_rate = Duration::from_millis(250);
     let mut last_tick = Instant::now();
+    let mut mouse_captured = false;
 
     loop {
         guard.terminal.draw(|f| ui::render(f, &game))?;
+        sync_mouse_capture(&mut guard.terminal, &mut mouse_captured, game.mouse_enabled);
 
         if game.should_quit {
             break;
@@ -77,6 +100,24 @@ fn main() -> Result<()> {
                     if matches!(key_event.kind, KeyEventKind::Press | KeyEventKind::Repeat) {
                         if let Some(stroke) = KeyStroke::from_crossterm(key_event) {
                             game.handle_key(stroke);
+                        }
+                    }
+                }
+                Event::Mouse(mouse) => {
+                    if game.mouse_enabled {
+                        let size = guard.terminal.size()?;
+                        let area = Rect::new(0, 0, size.width, size.height);
+                        let target = ui::hit_test(&game, area, mouse.column, mouse.row);
+                        match mouse.kind {
+                            MouseEventKind::Down(button) => {
+                                game.handle_mouse_click(target, button);
+                            }
+                            MouseEventKind::Moved | MouseEventKind::Drag(_) => {
+                                game.handle_mouse_hover(target);
+                            }
+                            MouseEventKind::ScrollUp => game.handle_mouse_scroll(true),
+                            MouseEventKind::ScrollDown => game.handle_mouse_scroll(false),
+                            _ => {}
                         }
                     }
                 }

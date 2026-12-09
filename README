@@ -1,1 +1,6 @@
-Minesweeper playable in TUI and full keyboard. Supporting keymap customization. Vibed.
+Minesweeper playable in TUI, full keyboard and mouse. Supporting keymap customization. Vibed.
+
+Mouse mode (toggle with [x], on by default, `enable_mouse` in config.toml):
+left click reveal / chord, right click flag, middle click chord, hover moves the cursor,
+click the face to restart, click rows in the settings screens, wheel to move the selection.
+Turn it off to restore terminal text selection and copy.

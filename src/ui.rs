@@ -1,5 +1,5 @@
 use crate::game::{
-    BoardConfigFocus, CellState, Game, PlayStatus, Screen, MAX_COLS, MAX_ROWS, MIN_DIM,
+    BoardConfigFocus, CellState, Game, HitTarget, PlayStatus, Screen, MAX_COLS, MAX_ROWS, MIN_DIM,
 };
 use crate::keymap::Action;
 use crate::theme::ResolvedTheme;
@@ -128,6 +128,147 @@ fn board_pixel_dims(cols: usize, rows: usize, footer_h: u16) -> (u16, u16) {
     (grid_w, total_h)
 }
 
+/// 棋盘界面的三段式布局，渲染与鼠标命中检测共用同一份几何计算
+struct BoardGeometry {
+    header: Rect,
+    grid: Rect,
+    footer: Rect,
+}
+
+fn footer_dims(game: &Game, area: Rect) -> (u16, u16) {
+    let (line1, line2, _) = build_footer_texts(game);
+    let footer_w = area.width.saturating_sub(2).max(1);
+    let footer_h = wrapped_line_count(&line1, footer_w) + wrapped_line_count(&line2, footer_w);
+    (footer_w, footer_h)
+}
+
+fn board_geometry(game: &Game, area: Rect) -> Option<BoardGeometry> {
+    let (footer_w, footer_h) = footer_dims(game, area);
+    let (grid_w, min_h) = board_pixel_dims(game.cols, game.rows, footer_h);
+    if area.width < grid_w || area.height < min_h {
+        return None;
+    }
+
+    let container = centered_rect(area.width, min_h, area);
+    let grid_h = (game.rows as u16) * 2 + 1;
+    let v_chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(3),
+            Constraint::Length(grid_h),
+            Constraint::Length(footer_h),
+        ])
+        .split(container);
+
+    let board_x = container.x + (container.width.saturating_sub(grid_w)) / 2;
+    let footer_x = container.x + (container.width.saturating_sub(footer_w)) / 2;
+
+    Some(BoardGeometry {
+        header: Rect::new(board_x, v_chunks[0].y, grid_w, 3),
+        grid: Rect::new(board_x, v_chunks[1].y, grid_w, grid_h),
+        footer: Rect::new(footer_x, v_chunks[2].y, footer_w, footer_h),
+    })
+}
+
+/// 状态栏中间表情按钮的横向范围（与 render_board 中的拼接方式保持一致）
+fn face_span_x(header: Rect) -> (u16, u16) {
+    let grid_w = header.width;
+    let inner_w = (grid_w as usize).saturating_sub(2);
+    let face_cols = 9u16;
+    let total_pad = inner_w.saturating_sub(5 + face_cols as usize + 5);
+    let left_pad = (total_pad / 2) as u16;
+    let start = header.x + 1 + 5 + left_pad;
+    (start, start + face_cols)
+}
+
+/// 设置界面的表格区与底部信息区，渲染与鼠标命中检测共用
+fn board_config_areas(full_area: Rect) -> (Rect, Rect) {
+    let table_h = (BoardConfigFocus::ALL.len() as u16) + 5;
+    let info_h = 4u16;
+    let desired_w = 96u16.min(full_area.width.saturating_sub(2)).max(64);
+    let area = centered_rect(desired_w, table_h + info_h, full_area);
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Min(table_h.min(area.height.saturating_sub(info_h))),
+            Constraint::Length(info_h),
+        ])
+        .split(area);
+    (chunks[0], chunks[1])
+}
+
+fn keymap_areas(full_area: Rect) -> (Rect, Rect) {
+    let table_h = (Action::ALL.len() as u16) + 5;
+    let status_h = 3u16;
+    let desired_w = 82u16.min(full_area.width.saturating_sub(2)).max(60);
+    let area = centered_rect(desired_w, table_h + status_h, full_area);
+    let chunks = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Min(table_h.min(area.height.saturating_sub(status_h))),
+            Constraint::Length(status_h),
+        ])
+        .split(area);
+    (chunks[0], chunks[1])
+}
+
+/// 表格行命中：边框占 1 行、表头占 1 行，之后每行高度为 1
+fn table_row_at(table_area: Rect, row_count: usize, x: u16, y: u16) -> Option<usize> {
+    if x < table_area.x || x >= table_area.x + table_area.width {
+        return None;
+    }
+    let rows_top = table_area.y + 2;
+    if y < rows_top || y >= table_area.y + table_area.height {
+        return None;
+    }
+    let idx = (y - rows_top) as usize;
+    (idx < row_count).then_some(idx)
+}
+
+/// 把终端坐标翻译成可交互区域
+pub fn hit_test(game: &Game, area: Rect, x: u16, y: u16) -> HitTarget {
+    match &game.screen {
+        Screen::Board => {
+            let Some(geom) = board_geometry(game, area) else {
+                return HitTarget::None;
+            };
+
+            let (face_x, face_end) = face_span_x(geom.header);
+            if y == geom.header.y + 1 && x >= face_x && x < face_end {
+                return HitTarget::Face;
+            }
+
+            if x < geom.grid.x || y < geom.grid.y {
+                return HitTarget::None;
+            }
+            let dx = x - geom.grid.x;
+            let dy = y - geom.grid.y;
+            if dx >= geom.grid.width || dy >= geom.grid.height {
+                return HitTarget::None;
+            }
+            // 每格占 4 列 × 2 行（左侧竖线 + 3 列内容，上方横线 + 1 行内容），
+            // 落在右/下边框上的点击归到最后一格
+            let c = ((dx / 4) as usize).min(game.cols - 1);
+            let r = ((dy / 2) as usize).min(game.rows - 1);
+            HitTarget::Cell(r, c)
+        }
+        Screen::BoardConfig { .. } => {
+            let (table_area, _) = board_config_areas(area);
+            match table_row_at(table_area, BoardConfigFocus::ALL.len(), x, y) {
+                Some(idx) => HitTarget::BoardConfigRow(idx),
+                None => HitTarget::None,
+            }
+        }
+        Screen::KeyConfig { .. } => {
+            let (table_area, _) = keymap_areas(area);
+            match table_row_at(table_area, Action::ALL.len(), x, y) {
+                Some(idx) => HitTarget::KeyConfigRow(idx),
+                None => HitTarget::None,
+            }
+        }
+    }
+}
+
 fn build_footer_texts(game: &Game) -> (String, String, bool) {
     let loc = game.locale();
     let thm = game.theme();
@@ -228,13 +369,10 @@ fn render_board(frame: &mut Frame, game: &Game) {
     };
 
     let (footer_line1, footer_line2_text, is_notice) = build_footer_texts(game);
-    let footer_w = area.width.saturating_sub(2).max(1);
-    let footer_h =
-        wrapped_line_count(&footer_line1, footer_w) + wrapped_line_count(&footer_line2_text, footer_w);
-
+    let (_, footer_h) = footer_dims(game, area);
     let (grid_w, min_h) = board_pixel_dims(game.cols, game.rows, footer_h);
 
-    if area.width < grid_w || area.height < min_h {
+    let Some(geom) = board_geometry(game, area) else {
         let box_area = centered_rect(64, 6, area);
         let msg_text = loc.fmt(
             &msgs.small_window_fmt,
@@ -270,25 +408,11 @@ fn render_board(frame: &mut Frame, game: &Game) {
             );
         frame.render_widget(msg, box_area);
         return;
-    }
+    };
 
-    let container = centered_rect(area.width, min_h, area);
-    let grid_h = (game.rows as u16) * 2 + 1;
-    let v_chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Length(3),
-            Constraint::Length(grid_h),
-            Constraint::Length(footer_h),
-        ])
-        .split(container);
-
-    let board_x = container.x + (container.width.saturating_sub(grid_w)) / 2;
-    let header_area = Rect::new(board_x, v_chunks[0].y, grid_w, 3);
-    let grid_area = Rect::new(board_x, v_chunks[1].y, grid_w, grid_h);
-
-    let footer_x = container.x + (container.width.saturating_sub(footer_w)) / 2;
-    let footer_area = Rect::new(footer_x, v_chunks[2].y, footer_w, footer_h);
+    let header_area = geom.header;
+    let grid_area = geom.grid;
+    let footer_area = geom.footer;
 
     // 1. 顶部经典扫雷状态栏
     let remaining_mines = (game.total_mines as isize - game.flags_placed() as isize).clamp(-99, 999);
@@ -351,7 +475,7 @@ fn render_board(frame: &mut Frame, game: &Game) {
     let cell_mine = fit_centered(&active_syms.mine, 3);
     let cell_empty = fit_centered(&active_syms.empty, 3);
 
-    let mut grid_lines = Vec::with_capacity(grid_h as usize);
+    let mut grid_lines = Vec::with_capacity(grid_area.height as usize);
     let (cr, cc) = game.cursor;
 
     for hr in 0..=game.rows {
@@ -756,19 +880,7 @@ fn render_board_config(
         ),
     ];
 
-    let desired_w = 96u16.min(full_area.width.saturating_sub(2)).max(64);
-    let table_h = (items.len() as u16) + 5;
-    let info_h = 4u16;
-    let desired_h = table_h + info_h;
-
-    let area = centered_rect(desired_w, desired_h, full_area);
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Min(table_h.min(area.height.saturating_sub(info_h))),
-            Constraint::Length(info_h),
-        ])
-        .split(area);
+    let (table_area, info_area) = board_config_areas(full_area);
 
     let table_rows: Vec<Row> = items
         .iter()
@@ -812,7 +924,7 @@ fn render_board_config(
                 .style(Style::default().bg(theme.bg_panel))
                 .title(msgs.board_cfg_title.as_str()),
         );
-    frame.render_widget(table, chunks[0]);
+    frame.render_widget(table, table_area);
 
     let (req_w, req_h) = board_pixel_dims(
         cols.clamp(MIN_DIM, MAX_COLS),
@@ -881,7 +993,7 @@ fn render_board_config(
                 )
                 .style(Style::default().bg(theme.bg_panel)),
         );
-    frame.render_widget(info_box, chunks[1]);
+    frame.render_widget(info_box, info_area);
 }
 
 fn render_keymap_config(
@@ -895,19 +1007,7 @@ fn render_keymap_config(
     let theme = &game.theme().colors;
     let msgs = &game.locale().strings;
 
-    let desired_w = 82u16.min(full_area.width.saturating_sub(2)).max(60);
-    let table_h = (Action::ALL.len() as u16) + 5;
-    let status_h = 3u16;
-    let desired_h = table_h + status_h;
-
-    let area = centered_rect(desired_w, desired_h, full_area);
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Min(table_h.min(area.height.saturating_sub(status_h))),
-            Constraint::Length(status_h),
-        ])
-        .split(area);
+    let (table_area, status_area) = keymap_areas(full_area);
 
     let rows: Vec<Row> = Action::ALL
         .iter()
@@ -957,7 +1057,7 @@ fn render_keymap_config(
                 .style(Style::default().bg(theme.bg_panel))
                 .title(msgs.keymap_title.as_str()),
         );
-    frame.render_widget(table, chunks[0]);
+    frame.render_widget(table, table_area);
 
     let hint = notice.unwrap_or(msgs.keymap_hint_default.as_str());
     let status_bar = Paragraph::new(hint)
@@ -972,5 +1072,6 @@ fn render_keymap_config(
                 )
                 .style(Style::default().bg(theme.bg_panel)),
         );
-    frame.render_widget(status_bar, chunks[1]);
+    frame.render_widget(status_bar, status_area);
 }
+

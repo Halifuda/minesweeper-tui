@@ -3,36 +3,36 @@ id = "classic-95"
 name = "经典灰白 / Classic 95"
 
 [colors]
-bg_canvas = "indexed:249"
-bg_board = "indexed:252"
+bg_canvas = "indexed:251"
+bg_board = "indexed:255"
 bg_panel = "indexed:254"
-bg_header_row = "indexed:250"
-fg_border_revealed = "indexed:250"
-fg_border_hidden = "indexed:245"
-fg_border_frontier = "indexed:235"
+bg_header_row = "indexed:252"
+fg_border_revealed = "indexed:253"
+fg_border_hidden = "indexed:246"
+fg_border_frontier = "indexed:238"
 fg_panel_border = "indexed:240"
 fg_tile_dot = "indexed:243"
-fg_text = "indexed:234"
+fg_text = "indexed:233"
 fg_muted = "indexed:239"
-fg_cursor = "indexed:25"
+fg_cursor = "indexed:27"
 fg_cursor_text = "indexed:255"
-fg_exploded = "indexed:160"
+fg_exploded = "indexed:88"
 led_fg = "indexed:196"
 led_bg = "indexed:16"
-flag_fg = "indexed:160"
-wrong_flag_fg = "indexed:130"
+flag_fg = "indexed:124"
+wrong_flag_fg = "indexed:94"
 mine_fg = "indexed:233"
-face_ready_fg = "indexed:130"
+face_ready_fg = "indexed:88"
 face_playing_fg = "indexed:25"
-face_won_fg = "indexed:28"
-face_lost_fg = "indexed:160"
+face_won_fg = "indexed:22"
+face_lost_fg = "indexed:124"
 numbers = [
-    "indexed:21",
-    "indexed:28",
+    "indexed:20",
+    "indexed:22",
     "indexed:160",
-    "indexed:18",
-    "indexed:88",
-    "indexed:30",
-    "indexed:233",
-    "indexed:241",
+    "indexed:55",
+    "indexed:52",
+    "indexed:24",
+    "indexed:16",
+    "indexed:240",
 ]

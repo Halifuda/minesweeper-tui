@@ -143,6 +143,7 @@ pub enum Action {
     ToggleNoGuess,
     ToggleSmartAssist,
     ToggleNerdFont,
+    ToggleMouse,
     CycleLocale,
     CycleTheme,
     OpenBoardConfig,
@@ -151,7 +152,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Action; 16] = [
+    pub const ALL: [Action; 17] = [
         Action::MoveUp,
         Action::MoveDown,
         Action::MoveLeft,
@@ -163,6 +164,7 @@ impl Action {
         Action::ToggleNoGuess,
         Action::ToggleSmartAssist,
         Action::ToggleNerdFont,
+        Action::ToggleMouse,
         Action::CycleLocale,
         Action::CycleTheme,
         Action::OpenBoardConfig,
@@ -183,6 +185,7 @@ impl Action {
             Action::ToggleNoGuess => &msgs.action_toggle_no_guess,
             Action::ToggleSmartAssist => &msgs.action_toggle_smart_assist,
             Action::ToggleNerdFont => &msgs.action_toggle_nerd_font,
+            Action::ToggleMouse => &msgs.action_toggle_mouse,
             Action::CycleLocale => &msgs.action_cycle_locale,
             Action::CycleTheme => &msgs.action_cycle_theme,
             Action::OpenBoardConfig => &msgs.action_open_board_config,
@@ -204,7 +207,7 @@ impl KeyMap {
             action_to_keys: HashMap::new(),
         };
 
-        let bindings: [(Action, &[String]); 16] = [
+        let bindings: [(Action, &[String]); 17] = [
             (Action::MoveUp, &cfg.move_up),
             (Action::MoveDown, &cfg.move_down),
             (Action::MoveLeft, &cfg.move_left),
@@ -216,6 +219,7 @@ impl KeyMap {
             (Action::ToggleNoGuess, &cfg.toggle_no_guess),
             (Action::ToggleSmartAssist, &cfg.toggle_smart_assist),
             (Action::ToggleNerdFont, &cfg.toggle_nerd_font),
+            (Action::ToggleMouse, &cfg.toggle_mouse),
             (Action::CycleLocale, &cfg.cycle_locale),
             (Action::CycleTheme, &cfg.cycle_theme),
             (Action::OpenBoardConfig, &cfg.open_board_config),

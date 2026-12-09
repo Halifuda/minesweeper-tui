@@ -37,6 +37,7 @@ define_locale_strings! {
     action_toggle_no_guess,
     action_toggle_smart_assist,
     action_toggle_nerd_font,
+    action_toggle_mouse,
     action_cycle_locale,
     action_cycle_theme,
     action_open_board_config,
@@ -55,6 +56,8 @@ define_locale_strings! {
     notice_smart_off,
     notice_nerd_on,
     notice_nerd_off,
+    notice_mouse_on,
+    notice_mouse_off,
     notice_locale_changed_fmt,
     notice_theme_changed_fmt,
     notice_smart_revealed,
@@ -147,6 +150,7 @@ impl LocalePack {
                 action_toggle_no_guess: "无猜布局开关".to_string(),
                 action_toggle_smart_assist: "智能辅助开关".to_string(),
                 action_toggle_nerd_font: "Nerd Font 图标开关".to_string(),
+                action_toggle_mouse: "鼠标交互模式开关".to_string(),
                 action_cycle_locale: "切换界面语言".to_string(),
                 action_cycle_theme: "切换界面皮肤".to_string(),
                 action_open_board_config: "地图尺寸 / 模式设置".to_string(),
@@ -165,6 +169,9 @@ impl LocalePack {
                 notice_smart_off: "已关闭智能辅助".to_string(),
                 notice_nerd_on: "已切换为 Nerd Font 图标集（需终端启用 Nerd Font 字体）".to_string(),
                 notice_nerd_off: "已切换为标准 ASCII/Unicode 字符集".to_string(),
+                notice_mouse_on: "已开启鼠标交互（左键翻开 / 右键插旗 / 中键和弦 / 点击表情重开）"
+                    .to_string(),
+                notice_mouse_off: "已关闭鼠标交互（终端可恢复文本选择与复制）".to_string(),
                 notice_locale_changed_fmt: "界面语言已切换为：{name} ({code})".to_string(),
                 notice_theme_changed_fmt: "界面皮肤已切换为：{name}".to_string(),
                 notice_smart_revealed: "智能修正：此处已固定安全，已自动翻开".to_string(),
@@ -250,6 +257,7 @@ impl LocalePack {
                 action_toggle_no_guess: "Toggle No-Guess Mode".to_string(),
                 action_toggle_smart_assist: "Toggle Smart Assist".to_string(),
                 action_toggle_nerd_font: "Toggle Nerd Font Icons".to_string(),
+                action_toggle_mouse: "Toggle Mouse Mode".to_string(),
                 action_cycle_locale: "Switch Language".to_string(),
                 action_cycle_theme: "Switch Theme / Skin".to_string(),
                 action_open_board_config: "Board & Mode Settings".to_string(),
@@ -271,6 +279,11 @@ impl LocalePack {
                 notice_nerd_on: "Switched to Nerd Font icons (requires Nerd Font in terminal)"
                     .to_string(),
                 notice_nerd_off: "Switched to standard ASCII/Unicode symbols".to_string(),
+                notice_mouse_on:
+                    "Mouse mode ON (left: reveal / right: flag / middle: chord / click face to restart)"
+                        .to_string(),
+                notice_mouse_off:
+                    "Mouse mode OFF (terminal text selection and copy are restored)".to_string(),
                 notice_locale_changed_fmt: "Language switched to: {name} ({code})".to_string(),
                 notice_theme_changed_fmt: "Theme switched to: {name}".to_string(),
                 notice_smart_revealed: "Smart Assist: cell deduced safe, auto-revealed".to_string(),

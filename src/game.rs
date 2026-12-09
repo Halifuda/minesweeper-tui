@@ -1,6 +1,7 @@
 use crate::config::AppConfig;
 use crate::i18n::LocalePack;
 use crate::keymap::{Action, KeyCode, KeyMap, KeyStroke};
+use crossterm::event::MouseButton;
 use crate::theme::ThemePack;
 use rand::seq::SliceRandom;
 use std::collections::{HashMap, VecDeque};
@@ -96,6 +97,16 @@ impl BoardConfigFocus {
     }
 }
 
+/// 鼠标命中区域：棋盘格子、状态栏表情、设置表格行
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HitTarget {
+    Cell(usize, usize),
+    Face,
+    BoardConfigRow(usize),
+    KeyConfigRow(usize),
+    None,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Screen {
     Board,
@@ -132,6 +143,7 @@ pub struct Game {
     pub no_guess: bool,
     pub smart_assist: bool,
     pub nerd_font: bool,
+    pub mouse_enabled: bool,
     pub status_notice: Option<String>,
 }
 
@@ -146,6 +158,7 @@ impl Game {
         let no_guess = config.general.default_no_guess;
         let smart_assist = config.general.default_smart_assist;
         let nerd_font = config.general.default_nerd_font;
+        let mouse_enabled = config.general.enable_mouse;
         let keymap = KeyMap::from_config(&config.keymap);
 
         let mut game = Self {
@@ -167,6 +180,7 @@ impl Game {
             no_guess,
             smart_assist,
             nerd_font,
+            mouse_enabled,
             status_notice: None,
         };
         game.reset();
@@ -441,6 +455,91 @@ impl Game {
         }
     }
 
+    /// 鼠标悬停：仅在棋盘界面把键盘光标跟随到指针所在格子
+    pub fn handle_mouse_hover(&mut self, target: HitTarget) {
+        if self.screen == Screen::Board {
+            if let HitTarget::Cell(r, c) = target {
+                self.cursor = (r, c);
+            }
+        }
+    }
+
+    /// 鼠标点击：左键翻开（已翻开则和弦）、右键插旗、中键和弦；点击表情重开；
+    /// 设置界面点击行选中，再次点击已选中行等同回车
+    pub fn handle_mouse_click(&mut self, target: HitTarget, button: MouseButton) {
+        let mut pending_key: Option<KeyStroke> = None;
+
+        match target {
+            HitTarget::Cell(r, c) => {
+                if self.screen == Screen::Board {
+                    self.cursor = (r, c);
+                    let action = match button {
+                        MouseButton::Left => Action::Reveal,
+                        MouseButton::Right => Action::ToggleFlag,
+                        MouseButton::Middle => Action::Chord,
+                    };
+                    self.dispatch_action(action);
+                }
+            }
+            HitTarget::Face => {
+                if self.screen == Screen::Board && button == MouseButton::Left {
+                    self.dispatch_action(Action::Restart);
+                }
+            }
+            HitTarget::BoardConfigRow(idx) => {
+                if let Screen::BoardConfig {
+                    focus,
+                    fresh_digit_edit,
+                    ..
+                } = &mut self.screen
+                {
+                    if idx < BoardConfigFocus::ALL.len() {
+                        let already = focus.index() == idx;
+                        *focus = BoardConfigFocus::ALL[idx];
+                        *fresh_digit_edit = true;
+                        if already && button == MouseButton::Left {
+                            pending_key = Some(KeyStroke::plain(KeyCode::Enter));
+                        }
+                    }
+                }
+            }
+            HitTarget::KeyConfigRow(idx) => {
+                let capturing_hint = self.locale().strings.keymap_capturing.clone();
+                if let Screen::KeyConfig {
+                    selected,
+                    capturing,
+                    notice,
+                } = &mut self.screen
+                {
+                    if !*capturing && idx < Action::ALL.len() {
+                        let already = *selected == idx;
+                        *selected = idx;
+                        if already && button == MouseButton::Left {
+                            *capturing = true;
+                            *notice = Some(capturing_hint);
+                        }
+                    }
+                }
+            }
+            HitTarget::None => {}
+        }
+
+        if let Some(key) = pending_key {
+            self.handle_key(key);
+        }
+    }
+
+    /// 滚轮：棋盘上移动光标，设置界面上下移动选中行
+    pub fn handle_mouse_scroll(&mut self, up: bool) {
+        if self.screen == Screen::Board {
+            let action = if up { Action::MoveUp } else { Action::MoveDown };
+            self.dispatch_action(action);
+        } else {
+            let code = if up { KeyCode::Up } else { KeyCode::Down };
+            self.handle_key(KeyStroke::plain(code));
+        }
+    }
+
     fn dispatch_action(&mut self, action: Action) {
         let (r, c) = self.cursor;
         match action {
@@ -472,6 +571,15 @@ impl Game {
                     msgs.notice_nerd_on.clone()
                 } else {
                     msgs.notice_nerd_off.clone()
+                });
+            }
+            Action::ToggleMouse => {
+                self.mouse_enabled = !self.mouse_enabled;
+                let msgs = &self.locale().strings;
+                self.status_notice = Some(if self.mouse_enabled {
+                    msgs.notice_mouse_on.clone()
+                } else {
+                    msgs.notice_mouse_off.clone()
                 });
             }
             Action::CycleLocale => {
