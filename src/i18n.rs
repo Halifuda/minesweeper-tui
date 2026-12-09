@@ -60,9 +60,6 @@ define_locale_strings! {
     notice_mouse_off,
     notice_locale_changed_fmt,
     notice_theme_changed_fmt,
-    notice_smart_revealed,
-    notice_smart_kept_flag,
-    notice_smart_flagged,
     notice_high_density_fallback,
 
     keymap_title,
@@ -174,9 +171,6 @@ impl LocalePack {
                 notice_mouse_off: "已关闭鼠标交互（终端可恢复文本选择与复制）".to_string(),
                 notice_locale_changed_fmt: "界面语言已切换为：{name} ({code})".to_string(),
                 notice_theme_changed_fmt: "界面皮肤已切换为：{name}".to_string(),
-                notice_smart_revealed: "智能修正：此处已固定安全，已自动翻开".to_string(),
-                notice_smart_kept_flag: "智能保护：此处已固定为雷，保留旗帜".to_string(),
-                notice_smart_flagged: "智能修正：此处已固定为雷，已自动插旗".to_string(),
                 notice_high_density_fallback:
                     "提示：当前自定义雷密度极高，已生成最大可推导盘面".to_string(),
 
@@ -286,9 +280,6 @@ impl LocalePack {
                     "Mouse mode OFF (terminal text selection and copy are restored)".to_string(),
                 notice_locale_changed_fmt: "Language switched to: {name} ({code})".to_string(),
                 notice_theme_changed_fmt: "Theme switched to: {name}".to_string(),
-                notice_smart_revealed: "Smart Assist: cell deduced safe, auto-revealed".to_string(),
-                notice_smart_kept_flag: "Smart Assist: cell deduced mine, flag kept".to_string(),
-                notice_smart_flagged: "Smart Assist: cell deduced mine, auto-flagged".to_string(),
                 notice_high_density_fallback:
                     "Notice: extreme mine density; generated maximally solvable board".to_string(),
 

@@ -1,6 +1,8 @@
 use crate::game::{
-    BoardConfigFocus, CellState, Game, HitTarget, PlayStatus, Screen, MAX_COLS, MAX_ROWS, MIN_DIM,
+    BoardConfigFocus, CellState, Game, HighlightKind, HitTarget, PlayStatus, Screen, MAX_COLS,
+    MAX_ROWS, MIN_DIM,
 };
+use std::collections::HashMap;
 use crate::keymap::Action;
 use crate::theme::ResolvedTheme;
 use ratatui::{
@@ -17,6 +19,9 @@ enum EdgeTier {
     RevealedInner,
     HiddenInner,
     Frontier,
+    HighlightGuard,
+    HighlightFlag,
+    HighlightReveal,
     Exploded,
     Cursor,
 }
@@ -33,6 +38,18 @@ impl EdgeTier {
             EdgeTier::Frontier => Style::default()
                 .fg(theme.fg_border_frontier)
                 .bg(theme.bg_board),
+            EdgeTier::HighlightGuard => Style::default()
+                .fg(theme.fg_highlight_guard)
+                .bg(theme.bg_board)
+                .add_modifier(Modifier::BOLD),
+            EdgeTier::HighlightFlag => Style::default()
+                .fg(theme.fg_highlight_flag)
+                .bg(theme.bg_board)
+                .add_modifier(Modifier::BOLD),
+            EdgeTier::HighlightReveal => Style::default()
+                .fg(theme.fg_highlight_reveal)
+                .bg(theme.bg_board)
+                .add_modifier(Modifier::BOLD),
             EdgeTier::Exploded => Style::default()
                 .fg(theme.fg_exploded)
                 .bg(theme.bg_board)
@@ -45,7 +62,14 @@ impl EdgeTier {
     }
 
     fn is_heavy(self) -> bool {
-        matches!(self, EdgeTier::Cursor | EdgeTier::Exploded)
+        matches!(
+            self,
+            EdgeTier::Cursor
+                | EdgeTier::Exploded
+                | EdgeTier::HighlightGuard
+                | EdgeTier::HighlightFlag
+                | EdgeTier::HighlightReveal
+        )
     }
 }
 
@@ -477,15 +501,19 @@ fn render_board(frame: &mut Frame, game: &Game) {
 
     let mut grid_lines = Vec::with_capacity(grid_area.height as usize);
     let (cr, cc) = game.cursor;
+    let highlights: HighlightMap = game
+        .active_highlights()
+        .map(|(r, c, kind)| ((r, c), kind))
+        .collect();
 
     for hr in 0..=game.rows {
         let mut h_spans = Vec::with_capacity(game.cols * 2 + 1);
         for hc in 0..=game.cols {
-            let (ch, style) = vertex_glyph(hr, hc, game, theme);
+            let (ch, style) = vertex_glyph(hr, hc, game, theme, &highlights);
             h_spans.push(Span::styled(ch, style));
 
             if hc < game.cols {
-                let (seg, seg_style) = horiz_edge_glyph(hr, hc, game, theme);
+                let (seg, seg_style) = horiz_edge_glyph(hr, hc, game, theme, &highlights);
                 h_spans.push(Span::styled(seg, seg_style));
             }
         }
@@ -496,7 +524,7 @@ fn render_board(frame: &mut Frame, game: &Game) {
             let mut row_spans = Vec::with_capacity(game.cols * 2 + 1);
 
             for c in 0..game.cols {
-                let (v_ch, v_style) = vert_edge_glyph(r, c, game, theme);
+                let (v_ch, v_style) = vert_edge_glyph(r, c, game, theme, &highlights);
                 row_spans.push(Span::styled(v_ch, v_style));
 
                 let cell = game.grid[r][c];
@@ -567,7 +595,7 @@ fn render_board(frame: &mut Frame, game: &Game) {
                 row_spans.push(Span::styled(label, style));
             }
 
-            let (right_v, right_style) = vert_edge_glyph(r, game.cols, game, theme);
+            let (right_v, right_style) = vert_edge_glyph(r, game.cols, game, theme, &highlights);
             row_spans.push(Span::styled(right_v, right_style));
             grid_lines.push(Line::from(row_spans));
         }
@@ -597,7 +625,17 @@ fn render_board(frame: &mut Frame, game: &Game) {
     frame.render_widget(footer, footer_area);
 }
 
-fn horiz_edge_tier(hr: usize, c: usize, game: &Game) -> EdgeTier {
+type HighlightMap = HashMap<(usize, usize), HighlightKind>;
+
+fn highlight_tier(kind: HighlightKind) -> EdgeTier {
+    match kind {
+        HighlightKind::Reveal => EdgeTier::HighlightReveal,
+        HighlightKind::Flag => EdgeTier::HighlightFlag,
+        HighlightKind::Guard => EdgeTier::HighlightGuard,
+    }
+}
+
+fn horiz_edge_tier(hr: usize, c: usize, game: &Game, hl: &HighlightMap) -> EdgeTier {
     let (cr, cc) = game.cursor;
     if (hr == cr || hr == cr + 1) && c == cc {
         return EdgeTier::Cursor;
@@ -606,6 +644,13 @@ fn horiz_edge_tier(hr: usize, c: usize, game: &Game) -> EdgeTier {
         if (hr == er || hr == er + 1) && c == ec {
             return EdgeTier::Exploded;
         }
+    }
+    // 该横线两侧的格子：上方 (hr-1, c) 与下方 (hr, c)
+    let touched = hl
+        .get(&(hr, c))
+        .or_else(|| hr.checked_sub(1).and_then(|r| hl.get(&(r, c))));
+    if let Some(&kind) = touched {
+        return highlight_tier(kind);
     }
 
     let top_rev = (hr > 0).then(|| game.grid[hr - 1][c].state == CellState::Revealed);
@@ -618,7 +663,7 @@ fn horiz_edge_tier(hr: usize, c: usize, game: &Game) -> EdgeTier {
     }
 }
 
-fn vert_edge_tier(r: usize, vc: usize, game: &Game) -> EdgeTier {
+fn vert_edge_tier(r: usize, vc: usize, game: &Game, hl: &HighlightMap) -> EdgeTier {
     let (cr, cc) = game.cursor;
     if r == cr && (vc == cc || vc == cc + 1) {
         return EdgeTier::Cursor;
@@ -627,6 +672,13 @@ fn vert_edge_tier(r: usize, vc: usize, game: &Game) -> EdgeTier {
         if r == er && (vc == ec || vc == ec + 1) {
             return EdgeTier::Exploded;
         }
+    }
+    // 该竖线两侧的格子：左侧 (r, vc-1) 与右侧 (r, vc)
+    let touched = hl
+        .get(&(r, vc))
+        .or_else(|| vc.checked_sub(1).and_then(|c| hl.get(&(r, c))));
+    if let Some(&kind) = touched {
+        return highlight_tier(kind);
     }
 
     let left_rev = (vc > 0).then(|| game.grid[r][vc - 1].state == CellState::Revealed);
@@ -639,11 +691,17 @@ fn vert_edge_tier(r: usize, vc: usize, game: &Game) -> EdgeTier {
     }
 }
 
-fn vertex_glyph(hr: usize, hc: usize, game: &Game, theme: &ResolvedTheme) -> (&'static str, Style) {
-    let up = (hr > 0).then(|| vert_edge_tier(hr - 1, hc, game));
-    let down = (hr < game.rows).then(|| vert_edge_tier(hr, hc, game));
-    let left = (hc > 0).then(|| horiz_edge_tier(hr, hc - 1, game));
-    let right = (hc < game.cols).then(|| horiz_edge_tier(hr, hc, game));
+fn vertex_glyph(
+    hr: usize,
+    hc: usize,
+    game: &Game,
+    theme: &ResolvedTheme,
+    hl: &HighlightMap,
+) -> (&'static str, Style) {
+    let up = (hr > 0).then(|| vert_edge_tier(hr - 1, hc, game, hl));
+    let down = (hr < game.rows).then(|| vert_edge_tier(hr, hc, game, hl));
+    let left = (hc > 0).then(|| horiz_edge_tier(hr, hc - 1, game, hl));
+    let right = (hc < game.cols).then(|| horiz_edge_tier(hr, hc, game, hl));
 
     let max_tier = [up, down, left, right]
         .into_iter()
@@ -698,8 +756,9 @@ fn horiz_edge_glyph(
     c: usize,
     game: &Game,
     theme: &ResolvedTheme,
+    hl: &HighlightMap,
 ) -> (&'static str, Style) {
-    let tier = horiz_edge_tier(hr, c, game);
+    let tier = horiz_edge_tier(hr, c, game, hl);
     let seg = if tier.is_heavy() { "━━━" } else { "───" };
     (seg, tier.style(theme))
 }
@@ -709,8 +768,9 @@ fn vert_edge_glyph(
     vc: usize,
     game: &Game,
     theme: &ResolvedTheme,
+    hl: &HighlightMap,
 ) -> (&'static str, Style) {
-    let tier = vert_edge_tier(r, vc, game);
+    let tier = vert_edge_tier(r, vc, game, hl);
     let seg = if tier.is_heavy() { "┃" } else { "│" };
     (seg, tier.style(theme))
 }
@@ -1074,4 +1134,3 @@ fn render_keymap_config(
         );
     frame.render_widget(status_bar, status_area);
 }
-

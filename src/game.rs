@@ -6,7 +6,10 @@ use crate::theme::ThemePack;
 use rand::seq::SliceRandom;
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
+
+/// 智能功能高亮边框的持续时间
+const HIGHLIGHT_DURATION: Duration = Duration::from_millis(700);
 
 pub const MIN_DIM: usize = 5;
 pub const MAX_COLS: usize = 50;
@@ -97,6 +100,26 @@ impl BoardConfigFocus {
     }
 }
 
+/// 智能功能触发的高亮类型，决定临时边框用哪种颜色
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HighlightKind {
+    /// 自动翻开（判定为安全）
+    Reveal,
+    /// 自动插旗（判定为雷）
+    Flag,
+    /// 智能保护（判定为雷，保持原有旗帜不变）
+    Guard,
+}
+
+/// 一次性的临时高亮边框，到期后自动消失
+#[derive(Debug, Clone, Copy)]
+pub struct Highlight {
+    pub r: usize,
+    pub c: usize,
+    pub kind: HighlightKind,
+    pub expires_at: Instant,
+}
+
 /// 鼠标命中区域：棋盘格子、状态栏表情、设置表格行
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HitTarget {
@@ -145,6 +168,7 @@ pub struct Game {
     pub nerd_font: bool,
     pub mouse_enabled: bool,
     pub status_notice: Option<String>,
+    pub highlights: Vec<Highlight>,
 }
 
 impl Game {
@@ -182,6 +206,7 @@ impl Game {
             nerd_font,
             mouse_enabled,
             status_notice: None,
+            highlights: Vec::new(),
         };
         game.reset();
         game
@@ -202,6 +227,7 @@ impl Game {
         self.started_at = None;
         self.elapsed_secs = 0;
         self.status_notice = None;
+        self.highlights.clear();
     }
 
     pub fn apply_board_size(&mut self, rows: usize, cols: usize, mines: usize) {
@@ -221,6 +247,54 @@ impl Game {
         if self.status == PlayStatus::Playing {
             if let Some(start) = self.started_at {
                 self.elapsed_secs = start.elapsed().as_secs();
+            }
+        }
+        let now = Instant::now();
+        self.highlights.retain(|h| h.expires_at > now);
+    }
+
+    /// 当前仍在有效期的高亮边框
+    pub fn active_highlights(&self) -> impl Iterator<Item = (usize, usize, HighlightKind)> + '_ {
+        let now = Instant::now();
+        self.highlights
+            .iter()
+            .filter(move |h| h.expires_at > now)
+            .map(|h| (h.r, h.c, h.kind))
+    }
+
+    fn push_highlight(&mut self, r: usize, c: usize, kind: HighlightKind) {
+        self.highlights.retain(|h| !(h.r == r && h.c == c));
+        self.highlights.push(Highlight {
+            r,
+            c,
+            kind,
+            expires_at: Instant::now() + HIGHLIGHT_DURATION,
+        });
+    }
+
+    fn snapshot_states(&self) -> Vec<Vec<CellState>> {
+        self.grid
+            .iter()
+            .map(|row| row.iter().map(|cell| cell.state).collect())
+            .collect()
+    }
+
+    /// 对比操作前后的局面，给所有状态发生变化的格子加高亮：
+    /// 变成旗帜记为插旗类，变成已翻开记为翻开类
+    fn highlight_changes(&mut self, before: &[Vec<CellState>]) {
+        for r in 0..self.rows {
+            for c in 0..self.cols {
+                let old = before[r][c];
+                let new = self.grid[r][c].state;
+                if old == new {
+                    continue;
+                }
+                let kind = match new {
+                    CellState::Flagged => HighlightKind::Flag,
+                    CellState::Revealed => HighlightKind::Reveal,
+                    CellState::Hidden => continue,
+                };
+                self.push_highlight(r, c, kind);
             }
         }
     }
@@ -651,17 +725,21 @@ impl Game {
                         }
                         return;
                     }
-                    if let Some(fixed) = self.deduce_local_cell(r, c) {
+                    let deduced = if self.grid[r][c].state == CellState::Flagged {
+                        self.deduce_flagged_cell(r, c)
+                    } else {
+                        self.deduce_local_cell(r, c)
+                    };
+                    if let Some(fixed) = deduced {
                         match (self.grid[r][c].state, fixed) {
                             (CellState::Hidden, DeducedKind::Safe) => {
+                                let before = self.snapshot_states();
                                 self.reveal_cell(r, c);
-                                self.status_notice =
-                                    Some(self.locale().strings.notice_smart_revealed.clone());
+                                self.highlight_changes(&before);
                                 return;
                             }
                             (CellState::Flagged, DeducedKind::Mine) => {
-                                self.status_notice =
-                                    Some(self.locale().strings.notice_smart_kept_flag.clone());
+                                self.push_highlight(r, c, HighlightKind::Guard);
                                 return;
                             }
                             _ => {}
@@ -703,8 +781,7 @@ impl Game {
                 if self.smart_assist && self.grid[r][c].state == CellState::Hidden {
                     if let Some(DeducedKind::Mine) = self.deduce_local_cell(r, c) {
                         self.grid[r][c].state = CellState::Flagged;
-                        self.status_notice =
-                            Some(self.locale().strings.notice_smart_flagged.clone());
+                        self.push_highlight(r, c, HighlightKind::Flag);
                         return;
                     }
                 }
@@ -724,6 +801,7 @@ impl Game {
     /// 只对已经正确标完旗的数字生效——周围还有未插旗的雷、或存在标错的旗时，
     /// 该数字保持原样不做任何事。不写状态提示。
     fn chord_around_flag(&mut self, r: usize, c: usize) {
+        let before = self.snapshot_states();
         for (nr, nc) in self.neighbors(r, c) {
             if self.status != PlayStatus::Playing {
                 break;
@@ -746,6 +824,7 @@ impl Game {
                 self.chord_cell(nr, nc);
             }
         }
+        self.highlight_changes(&before);
     }
 
     /// 数字格批量处理：只有当周围所有 hidden 格都能被局部推理确定时，
@@ -770,6 +849,7 @@ impl Game {
             }
         }
 
+        let before = self.snapshot_states();
         for ((nr, nc), kind) in plan {
             if self.grid[nr][nc].state != CellState::Hidden {
                 continue;
@@ -784,9 +864,27 @@ impl Game {
                 }
             }
         }
+        self.highlight_changes(&before);
     }
 
     fn deduce_local_cell(&self, target_r: usize, target_c: usize) -> Option<DeducedKind> {
+        self.deduce_in_grid(&self.grid, target_r, target_c)
+    }
+
+    /// 已插旗的格子不会作为「未知格」参与推理，这里临时把它当作 hidden 重新推理，
+    /// 用来判断这面旗是否已被逻辑确定为雷（不直接读取真实雷位）
+    fn deduce_flagged_cell(&self, target_r: usize, target_c: usize) -> Option<DeducedKind> {
+        let mut grid = self.grid.clone();
+        grid[target_r][target_c].state = CellState::Hidden;
+        self.deduce_in_grid(&grid, target_r, target_c)
+    }
+
+    fn deduce_in_grid(
+        &self,
+        grid: &[Vec<Cell>],
+        target_r: usize,
+        target_c: usize,
+    ) -> Option<DeducedKind> {
         let mut local_clues = Vec::new();
         for dr in -2isize..=2 {
             for dc in -2isize..=2 {
@@ -794,7 +892,7 @@ impl Game {
                 let nc = target_c as isize + dc;
                 if nr >= 0 && nr < self.rows as isize && nc >= 0 && nc < self.cols as isize {
                     let (ur, uc) = (nr as usize, nc as usize);
-                    let cell = self.grid[ur][uc];
+                    let cell = grid[ur][uc];
                     if cell.state == CellState::Revealed && cell.adj_mines > 0 {
                         local_clues.push((ur, uc));
                     }
@@ -812,11 +910,11 @@ impl Game {
             let mut constraints: Vec<(Vec<(usize, usize)>, i32)> = Vec::new();
 
             for &(cr, cc) in &local_clues {
-                let mut rem_mines = self.grid[cr][cc].adj_mines as i32;
+                let mut rem_mines = grid[cr][cc].adj_mines as i32;
                 let mut unknowns = Vec::new();
 
                 for (nr, nc) in self.neighbors(cr, cc) {
-                    match self.grid[nr][nc].state {
+                    match grid[nr][nc].state {
                         CellState::Revealed => {}
                         CellState::Flagged => rem_mines -= 1,
                         CellState::Hidden => match known.get(&(nr, nc)) {

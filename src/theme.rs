@@ -30,6 +30,11 @@ pub struct ThemeColors {
     pub fg_cursor_text: String,
     pub fg_exploded: String,
 
+    /// 智能功能触发时的临时高亮边框：自动翻开 / 自动插旗 / 智能保护（保持不变）
+    pub fg_highlight_reveal: String,
+    pub fg_highlight_flag: String,
+    pub fg_highlight_guard: String,
+
     pub led_fg: String,
     pub led_bg: String,
     pub flag_fg: String,
@@ -64,6 +69,10 @@ impl Default for ThemeColors {
             fg_cursor: "indexed:87".to_string(),
             fg_cursor_text: "indexed:16".to_string(),
             fg_exploded: "indexed:210".to_string(),
+
+            fg_highlight_reveal: "indexed:84".to_string(),
+            fg_highlight_flag: "indexed:203".to_string(),
+            fg_highlight_guard: "indexed:214".to_string(),
 
             led_fg: "indexed:210".to_string(),
             led_bg: "indexed:16".to_string(),
@@ -110,6 +119,10 @@ impl ThemeColors {
             fg_cursor_text: parse_color(&self.fg_cursor_text),
             fg_exploded: parse_color(&self.fg_exploded),
 
+            fg_highlight_reveal: parse_color(&self.fg_highlight_reveal),
+            fg_highlight_flag: parse_color(&self.fg_highlight_flag),
+            fg_highlight_guard: parse_color(&self.fg_highlight_guard),
+
             led_fg: parse_color(&self.led_fg),
             led_bg: parse_color(&self.led_bg),
             flag_fg: parse_color(&self.flag_fg),
@@ -144,6 +157,10 @@ pub struct ResolvedTheme {
     pub fg_cursor: Color,
     pub fg_cursor_text: Color,
     pub fg_exploded: Color,
+
+    pub fg_highlight_reveal: Color,
+    pub fg_highlight_flag: Color,
+    pub fg_highlight_guard: Color,
 
     pub led_fg: Color,
     pub led_bg: Color,
@@ -221,6 +238,10 @@ impl ThemePack {
                 fg_cursor_text: "indexed:255".to_string(),
                 fg_exploded: "indexed:88".to_string(),
 
+                fg_highlight_reveal: "indexed:22".to_string(),
+                fg_highlight_flag: "indexed:160".to_string(),
+                fg_highlight_guard: "indexed:94".to_string(),
+
                 led_fg: "indexed:196".to_string(),
                 led_bg: "indexed:16".to_string(),
                 flag_fg: "indexed:124".to_string(),
@@ -269,6 +290,10 @@ impl ThemePack {
                 fg_cursor: "indexed:218".to_string(),
                 fg_cursor_text: "indexed:233".to_string(),
                 fg_exploded: "indexed:210".to_string(),
+
+                fg_highlight_reveal: "indexed:120".to_string(),
+                fg_highlight_flag: "indexed:204".to_string(),
+                fg_highlight_guard: "indexed:179".to_string(),
 
                 led_fg: "indexed:116".to_string(),
                 led_bg: "indexed:233".to_string(),
@@ -319,6 +344,10 @@ impl ThemePack {
                 fg_cursor_text: "indexed:16".to_string(),
                 fg_exploded: "indexed:196".to_string(),
 
+                fg_highlight_reveal: "indexed:154".to_string(),
+                fg_highlight_flag: "indexed:203".to_string(),
+                fg_highlight_guard: "indexed:226".to_string(),
+
                 led_fg: "indexed:46".to_string(),
                 led_bg: "indexed:16".to_string(),
                 flag_fg: "indexed:226".to_string(),
@@ -367,6 +396,10 @@ impl ThemePack {
                 fg_cursor: "indexed:213".to_string(),
                 fg_cursor_text: "indexed:16".to_string(),
                 fg_exploded: "indexed:204".to_string(),
+
+                fg_highlight_reveal: "indexed:121".to_string(),
+                fg_highlight_flag: "indexed:210".to_string(),
+                fg_highlight_guard: "indexed:222".to_string(),
 
                 led_fg: "indexed:212".to_string(),
                 led_bg: "indexed:16".to_string(),
